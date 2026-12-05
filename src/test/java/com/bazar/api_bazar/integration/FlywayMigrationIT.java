@@ -34,6 +34,7 @@ class FlywayMigrationIT extends AbstractMySqlTest {
     @AfterEach
     void limpiarDatosDePrueba() {
         jdbc.update("DELETE FROM cliente WHERE dni = '99000001'");
+        jdbc.update("DELETE FROM usuario WHERE username IN ('hacker', 'dup_migracion', 'activo_default')");
     }
 
     @Test
@@ -44,7 +45,7 @@ class FlywayMigrationIT extends AbstractMySqlTest {
         assertThat(migraciones).isNotEmpty();
         assertThat(migraciones).allSatisfy(m -> assertThat(m.getState()).isEqualTo(MigrationState.SUCCESS));
         assertThat(flyway.info().pending()).isEmpty();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("1");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("2");
     }
 
     @Test
@@ -53,7 +54,37 @@ class FlywayMigrationIT extends AbstractMySqlTest {
         List<String> tablas = jdbc.queryForList(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()", String.class);
 
-        assertThat(tablas).contains("cliente", "producto", "venta", "detalle_venta", "flyway_schema_history");
+        assertThat(tablas).contains("cliente", "producto", "venta", "detalle_venta", "usuario",
+                "flyway_schema_history");
+    }
+
+    @Test
+    @DisplayName("La base rechaza un rol inexistente en usuario")
+    void laBaseRechazaRolInvalido() {
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO usuario (username, password, rol) VALUES ('hacker', 'x', 'SUPERADMIN')"))
+                .hasMessageContaining("ck_usuario_rol");
+    }
+
+    @Test
+    @DisplayName("La base rechaza un username duplicado en usuario")
+    void laBaseRechazaUsernameDuplicado() {
+        jdbc.update("INSERT INTO usuario (username, password, rol) VALUES ('dup_migracion', 'x', 'VENDEDOR')");
+
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO usuario (username, password, rol) VALUES ('dup_migracion', 'y', 'ADMIN')"))
+                .isInstanceOf(DuplicateKeyException.class);
+    }
+
+    @Test
+    @DisplayName("Un usuario nuevo queda activo por defecto")
+    void usuarioNuevoQuedaActivoPorDefecto() {
+        jdbc.update("INSERT INTO usuario (username, password, rol) VALUES ('activo_default', 'x', 'VENDEDOR')");
+
+        Boolean activo = jdbc.queryForObject(
+                "SELECT activo FROM usuario WHERE username = 'activo_default'", Boolean.class);
+
+        assertThat(activo).isTrue();
     }
 
     @Test
