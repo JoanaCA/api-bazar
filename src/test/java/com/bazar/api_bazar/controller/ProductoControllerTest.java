@@ -4,18 +4,24 @@ import com.bazar.api_bazar.dto.request.ProductoRequest;
 import com.bazar.api_bazar.dto.response.ProductoResponse;
 import com.bazar.api_bazar.exception.RecursoNoEncontradoException;
 import com.bazar.api_bazar.exception.ReglaDeNegocioException;
+import com.bazar.api_bazar.security.RestAccessDeniedHandler;
+import com.bazar.api_bazar.security.RestAuthenticationEntryPoint;
+import com.bazar.api_bazar.security.SecurityConfig;
 import com.bazar.api_bazar.service.IProductoService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -28,6 +34,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -37,6 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ProductoController.class)
+@Import({SecurityConfig.class, RestAuthenticationEntryPoint.class, RestAccessDeniedHandler.class})
 @DisplayName("ProductoController (Web)")
 class ProductoControllerTest {
 
@@ -45,6 +53,10 @@ class ProductoControllerTest {
 
     @MockitoBean
     private IProductoService productoService;
+
+    private static RequestPostProcessor adminJwt() {
+        return jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    }
 
     private static final String PRODUCTO_VALIDO_JSON = """
             {
@@ -61,7 +73,7 @@ class ProductoControllerTest {
         when(productoService.crear(any(ProductoRequest.class)))
                 .thenReturn(new ProductoResponse(1L, "Taza", "Acme", new BigDecimal("100.50"), 10));
 
-        mockMvc.perform(post("/api/v1/productos")
+        mockMvc.perform(post("/api/v1/productos").with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PRODUCTO_VALIDO_JSON))
                 .andExpect(status().isCreated())
@@ -75,7 +87,7 @@ class ProductoControllerTest {
     @Test
     @DisplayName("POST /api/v1/productos inválido devuelve 400 con errores por campo")
     void crear_invalido_devuelve400ConErrores() throws Exception {
-        mockMvc.perform(post("/api/v1/productos")
+        mockMvc.perform(post("/api/v1/productos").with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -97,7 +109,7 @@ class ProductoControllerTest {
     @Test
     @DisplayName("POST /api/v1/productos con JSON mal formado devuelve 400")
     void crear_jsonMalFormado_devuelve400() throws Exception {
-        mockMvc.perform(post("/api/v1/productos")
+        mockMvc.perform(post("/api/v1/productos").with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{mal formado"))
                 .andExpect(status().isBadRequest());
@@ -113,7 +125,7 @@ class ProductoControllerTest {
                 List.of(new ProductoResponse(1L, "Taza", "Acme", new BigDecimal("100.50"), 10)),
                 esperado, 1));
 
-        mockMvc.perform(get("/api/v1/productos")
+        mockMvc.perform(get("/api/v1/productos").with(adminJwt())
                         .param("page", "0")
                         .param("size", "5")
                         .param("sort", "nombre,asc"))
@@ -133,7 +145,7 @@ class ProductoControllerTest {
                 List.of(new ProductoResponse(2L, "Plato", "Acme", new BigDecimal("50.00"), 2)),
                 pageable, 1));
 
-        mockMvc.perform(get("/api/v1/productos/stock-bajo"))
+        mockMvc.perform(get("/api/v1/productos/stock-bajo").with(adminJwt()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].codigoProducto").value(2))
                 .andExpect(jsonPath("$.content[0].cantidadDisponible").value(2));
@@ -145,7 +157,7 @@ class ProductoControllerTest {
         when(productoService.obtener(1L))
                 .thenReturn(new ProductoResponse(1L, "Taza", "Acme", new BigDecimal("100.50"), 10));
 
-        mockMvc.perform(get("/api/v1/productos/1"))
+        mockMvc.perform(get("/api/v1/productos/1").with(adminJwt()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.codigoProducto").value(1))
                 .andExpect(jsonPath("$.nombre").value("Taza"));
@@ -157,7 +169,7 @@ class ProductoControllerTest {
         when(productoService.obtener(99L))
                 .thenThrow(new RecursoNoEncontradoException("producto", 99L));
 
-        mockMvc.perform(get("/api/v1/productos/99"))
+        mockMvc.perform(get("/api/v1/productos/99").with(adminJwt()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Recurso no encontrado"))
                 .andExpect(jsonPath("$.detail").value("No se encontró producto con id 99"));
@@ -166,7 +178,7 @@ class ProductoControllerTest {
     @Test
     @DisplayName("GET /api/v1/productos/{id} con tipo inválido devuelve 400")
     void obtener_idNoNumerico_devuelve400() throws Exception {
-        mockMvc.perform(get("/api/v1/productos/abc"))
+        mockMvc.perform(get("/api/v1/productos/abc").with(adminJwt()))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(productoService);
@@ -178,7 +190,7 @@ class ProductoControllerTest {
         when(productoService.actualizar(eq(1L), any(ProductoRequest.class)))
                 .thenReturn(new ProductoResponse(1L, "Taza", "Acme", new BigDecimal("100.50"), 10));
 
-        mockMvc.perform(put("/api/v1/productos/1")
+        mockMvc.perform(put("/api/v1/productos/1").with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PRODUCTO_VALIDO_JSON))
                 .andExpect(status().isOk())
@@ -188,7 +200,7 @@ class ProductoControllerTest {
     @Test
     @DisplayName("PUT /api/v1/productos/{id} inválido devuelve 400")
     void actualizar_invalido_devuelve400() throws Exception {
-        mockMvc.perform(put("/api/v1/productos/1")
+        mockMvc.perform(put("/api/v1/productos/1").with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -211,7 +223,7 @@ class ProductoControllerTest {
         when(productoService.actualizar(eq(99L), any(ProductoRequest.class)))
                 .thenThrow(new RecursoNoEncontradoException("producto", 99L));
 
-        mockMvc.perform(put("/api/v1/productos/99")
+        mockMvc.perform(put("/api/v1/productos/99").with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PRODUCTO_VALIDO_JSON))
                 .andExpect(status().isNotFound())
@@ -223,7 +235,7 @@ class ProductoControllerTest {
     void eliminar_existente_devuelve204() throws Exception {
         doNothing().when(productoService).eliminar(1L);
 
-        mockMvc.perform(delete("/api/v1/productos/1"))
+        mockMvc.perform(delete("/api/v1/productos/1").with(adminJwt()))
                 .andExpect(status().isNoContent());
 
         verify(productoService).eliminar(1L);
@@ -235,7 +247,7 @@ class ProductoControllerTest {
         doThrow(new ReglaDeNegocioException("No se puede eliminar el producto 1 porque forma parte de ventas registradas"))
                 .when(productoService).eliminar(1L);
 
-        mockMvc.perform(delete("/api/v1/productos/1"))
+        mockMvc.perform(delete("/api/v1/productos/1").with(adminJwt()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Regla de negocio incumplida"));
     }
@@ -246,7 +258,7 @@ class ProductoControllerTest {
         doThrow(new RecursoNoEncontradoException("producto", 99L))
                 .when(productoService).eliminar(99L);
 
-        mockMvc.perform(delete("/api/v1/productos/99"))
+        mockMvc.perform(delete("/api/v1/productos/99").with(adminJwt()))
                 .andExpect(status().isNotFound());
     }
 }

@@ -2,8 +2,11 @@ package com.bazar.api_bazar.dto;
 
 import com.bazar.api_bazar.dto.request.ClienteRequest;
 import com.bazar.api_bazar.dto.request.ItemVentaRequest;
+import com.bazar.api_bazar.dto.request.LoginRequest;
 import com.bazar.api_bazar.dto.request.ProductoRequest;
+import com.bazar.api_bazar.dto.request.RegisterRequest;
 import com.bazar.api_bazar.dto.request.VentaRequest;
+import com.bazar.api_bazar.model.Rol;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -208,6 +211,55 @@ class ValidacionDtoTest {
 
             assertThat(camposInvalidos(request))
                     .containsExactlyInAnyOrder("items[0].productoId", "items[0].cantidad");
+        }
+    }
+
+    @Nested
+    @DisplayName("LoginRequest")
+    class LoginRequestTest {
+
+        @Test
+        @DisplayName("Credenciales no vacías son válidas")
+        void valido() {
+            assertThat(validator.validate(new LoginRequest("ana", "secreto123"))).isEmpty();
+        }
+
+        @Test
+        @DisplayName("Usuario y contraseña en blanco se rechazan")
+        void camposVacios() {
+            assertThat(camposInvalidos(new LoginRequest(" ", "")))
+                    .containsExactlyInAnyOrder("username", "password");
+        }
+    }
+
+    @Nested
+    @DisplayName("RegisterRequest")
+    class RegisterRequestTest {
+
+        @Test
+        @DisplayName("Datos en rango (8 y 72 caracteres de contraseña) son válidos")
+        void limitesValidos() {
+            assertThat(validator.validate(new RegisterRequest("ana", texto(8), Rol.VENDEDOR))).isEmpty();
+            assertThat(validator.validate(new RegisterRequest(texto(50), texto(72), Rol.ADMIN))).isEmpty();
+        }
+
+        static Stream<Arguments> casosInvalidos() {
+            return Stream.of(
+                    Arguments.of("username nulo", new RegisterRequest(null, "secreto123", Rol.VENDEDOR), "username"),
+                    Arguments.of("username corto", new RegisterRequest("ab", "secreto123", Rol.VENDEDOR), "username"),
+                    Arguments.of("username largo", new RegisterRequest(texto(51), "secreto123", Rol.VENDEDOR), "username"),
+                    Arguments.of("password nulo", new RegisterRequest("ana", null, Rol.VENDEDOR), "password"),
+                    Arguments.of("password corto", new RegisterRequest("ana", texto(7), Rol.VENDEDOR), "password"),
+                    Arguments.of("password > 72 (límite BCrypt)", new RegisterRequest("ana", texto(73), Rol.VENDEDOR), "password"),
+                    Arguments.of("rol nulo", new RegisterRequest("ana", "secreto123", null), "rol")
+            );
+        }
+
+        @ParameterizedTest(name = "{0} -> error en {2}")
+        @MethodSource("casosInvalidos")
+        @DisplayName("Los datos inválidos se rechazan indicando el campo")
+        void datosInvalidos(String caso, RegisterRequest request, String campoEsperado) {
+            assertThat(camposInvalidos(request)).contains(campoEsperado);
         }
     }
 }

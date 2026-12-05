@@ -7,6 +7,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -51,6 +53,22 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
                 "El recurso fue modificado por otra operación al mismo tiempo. Reintente la solicitud.");
         problema.setTitle("Conflicto de concurrencia");
+        return problema;
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ProblemDetail manejarNoAutenticado(AuthenticationException ex) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
+                "Credenciales inválidas o token ausente o expirado");
+        problema.setTitle("No autenticado");
+        return problema;
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail manejarAccesoDenegado(AccessDeniedException ex) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN,
+                "No tiene permisos para realizar esta operación");
+        problema.setTitle("Acceso denegado");
         return problema;
     }
 

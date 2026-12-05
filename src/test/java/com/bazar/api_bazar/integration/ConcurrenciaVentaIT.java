@@ -2,9 +2,12 @@ package com.bazar.api_bazar.integration;
 
 import com.bazar.api_bazar.model.Cliente;
 import com.bazar.api_bazar.model.Producto;
+import com.bazar.api_bazar.model.Rol;
 import com.bazar.api_bazar.repository.ClienteRepository;
 import com.bazar.api_bazar.repository.ProductoRepository;
+import com.bazar.api_bazar.repository.UsuarioRepository;
 import com.bazar.api_bazar.repository.VentaRepository;
+import com.bazar.api_bazar.security.JwtService;
 import com.bazar.api_bazar.support.AbstractMySqlTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,12 +53,26 @@ class ConcurrenciaVentaIT extends AbstractMySqlTest {
     @Autowired
     private ClienteRepository clienteRepository;
 
+    @Autowired
+    private UsuarioRepository usuarioRepository;
+
+    @Autowired
+    private JwtService jwtService;
+
+    private String vendedorBearer;
+
     @BeforeEach
+    void prepararEntorno() {
+        limpiarBaseDeDatos();
+        vendedorBearer = "Bearer " + jwtService.generarToken("vendedor_it", Rol.VENDEDOR);
+    }
+
     @AfterEach
     void limpiarBaseDeDatos() {
         ventaRepository.deleteAll();
         productoRepository.deleteAll();
         clienteRepository.deleteAll();
+        usuarioRepository.deleteAll();
     }
 
     @RepeatedTest(2)
@@ -106,6 +123,7 @@ class ConcurrenciaVentaIT extends AbstractMySqlTest {
                         throw new IllegalStateException("Timeout esperando sincronización de hilos");
                     }
                     return mockMvc.perform(post("/api/v1/ventas")
+                                    .header("Authorization", vendedorBearer)
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content(body))
                             .andReturn()

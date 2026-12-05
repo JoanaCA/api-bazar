@@ -4,17 +4,23 @@ import com.bazar.api_bazar.dto.request.ClienteRequest;
 import com.bazar.api_bazar.dto.response.ClienteResponse;
 import com.bazar.api_bazar.exception.RecursoNoEncontradoException;
 import com.bazar.api_bazar.exception.ReglaDeNegocioException;
+import com.bazar.api_bazar.security.RestAccessDeniedHandler;
+import com.bazar.api_bazar.security.RestAuthenticationEntryPoint;
+import com.bazar.api_bazar.security.SecurityConfig;
 import com.bazar.api_bazar.service.IClienteService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.util.List;
 
@@ -26,6 +32,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -35,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ClienteController.class)
+@Import({SecurityConfig.class, RestAuthenticationEntryPoint.class, RestAccessDeniedHandler.class})
 @DisplayName("ClienteController (Web)")
 class ClienteControllerTest {
 
@@ -43,6 +51,10 @@ class ClienteControllerTest {
 
     @MockitoBean
     private IClienteService clienteService;
+
+    private static RequestPostProcessor adminJwt() {
+        return jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    }
 
     private static final String CLIENTE_VALIDO_JSON = """
             {
@@ -58,7 +70,7 @@ class ClienteControllerTest {
         when(clienteService.crear(any(ClienteRequest.class)))
                 .thenReturn(new ClienteResponse(1L, "Ana", "Perez", "30123456"));
 
-        mockMvc.perform(post("/api/v1/clientes")
+        mockMvc.perform(post("/api/v1/clientes").with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CLIENTE_VALIDO_JSON))
                 .andExpect(status().isCreated())
@@ -70,7 +82,7 @@ class ClienteControllerTest {
     @Test
     @DisplayName("POST /api/v1/clientes con DNI inválido devuelve 400")
     void crear_dniInvalido_devuelve400() throws Exception {
-        mockMvc.perform(post("/api/v1/clientes")
+        mockMvc.perform(post("/api/v1/clientes").with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -91,7 +103,7 @@ class ClienteControllerTest {
         when(clienteService.crear(any(ClienteRequest.class)))
                 .thenThrow(new ReglaDeNegocioException("Ya existe un cliente con el DNI 30123456"));
 
-        mockMvc.perform(post("/api/v1/clientes")
+        mockMvc.perform(post("/api/v1/clientes").with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CLIENTE_VALIDO_JSON))
                 .andExpect(status().isConflict())
@@ -106,7 +118,7 @@ class ClienteControllerTest {
                 List.of(new ClienteResponse(1L, "Ana", "Perez", "30123456")),
                 pageable, 1));
 
-        mockMvc.perform(get("/api/v1/clientes"))
+        mockMvc.perform(get("/api/v1/clientes").with(adminJwt()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].nombre").value("Ana"))
                 .andExpect(jsonPath("$.page.totalElements").value(1));
@@ -118,7 +130,7 @@ class ClienteControllerTest {
         when(clienteService.obtener(1L))
                 .thenReturn(new ClienteResponse(1L, "Ana", "Perez", "30123456"));
 
-        mockMvc.perform(get("/api/v1/clientes/1"))
+        mockMvc.perform(get("/api/v1/clientes/1").with(adminJwt()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.apellido").value("Perez"));
     }
@@ -129,7 +141,7 @@ class ClienteControllerTest {
         when(clienteService.obtener(99L))
                 .thenThrow(new RecursoNoEncontradoException("cliente", 99L));
 
-        mockMvc.perform(get("/api/v1/clientes/99"))
+        mockMvc.perform(get("/api/v1/clientes/99").with(adminJwt()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Recurso no encontrado"));
     }
@@ -140,7 +152,7 @@ class ClienteControllerTest {
         when(clienteService.actualizar(eq(1L), any(ClienteRequest.class)))
                 .thenReturn(new ClienteResponse(1L, "Ana", "Perez", "30123456"));
 
-        mockMvc.perform(put("/api/v1/clientes/1")
+        mockMvc.perform(put("/api/v1/clientes/1").with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CLIENTE_VALIDO_JSON))
                 .andExpect(status().isOk())
@@ -150,7 +162,7 @@ class ClienteControllerTest {
     @Test
     @DisplayName("PUT /api/v1/clientes/{id} inválido devuelve 400")
     void actualizar_invalido_devuelve400() throws Exception {
-        mockMvc.perform(put("/api/v1/clientes/1")
+        mockMvc.perform(put("/api/v1/clientes/1").with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -171,7 +183,7 @@ class ClienteControllerTest {
         when(clienteService.actualizar(eq(1L), any(ClienteRequest.class)))
                 .thenThrow(new ReglaDeNegocioException("Ya existe otro cliente con el DNI 30123456"));
 
-        mockMvc.perform(put("/api/v1/clientes/1")
+        mockMvc.perform(put("/api/v1/clientes/1").with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CLIENTE_VALIDO_JSON))
                 .andExpect(status().isConflict());
@@ -183,7 +195,7 @@ class ClienteControllerTest {
         when(clienteService.actualizar(eq(99L), any(ClienteRequest.class)))
                 .thenThrow(new RecursoNoEncontradoException("cliente", 99L));
 
-        mockMvc.perform(put("/api/v1/clientes/99")
+        mockMvc.perform(put("/api/v1/clientes/99").with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CLIENTE_VALIDO_JSON))
                 .andExpect(status().isNotFound());
@@ -194,7 +206,7 @@ class ClienteControllerTest {
     void eliminar_existente_devuelve204() throws Exception {
         doNothing().when(clienteService).eliminar(1L);
 
-        mockMvc.perform(delete("/api/v1/clientes/1"))
+        mockMvc.perform(delete("/api/v1/clientes/1").with(adminJwt()))
                 .andExpect(status().isNoContent());
 
         verify(clienteService).eliminar(1L);
@@ -206,7 +218,7 @@ class ClienteControllerTest {
         doThrow(new ReglaDeNegocioException("No se puede eliminar el cliente 1 porque tiene ventas registradas"))
                 .when(clienteService).eliminar(1L);
 
-        mockMvc.perform(delete("/api/v1/clientes/1"))
+        mockMvc.perform(delete("/api/v1/clientes/1").with(adminJwt()))
                 .andExpect(status().isConflict());
     }
 
@@ -216,7 +228,7 @@ class ClienteControllerTest {
         doThrow(new RecursoNoEncontradoException("cliente", 99L))
                 .when(clienteService).eliminar(99L);
 
-        mockMvc.perform(delete("/api/v1/clientes/99"))
+        mockMvc.perform(delete("/api/v1/clientes/99").with(adminJwt()))
                 .andExpect(status().isNotFound());
     }
 }

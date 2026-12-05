@@ -6,6 +6,8 @@ import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -64,6 +66,25 @@ class GlobalExceptionHandlerTest {
         assertThat(problema.getStatus()).isEqualTo(HttpStatus.CONFLICT.value());
         assertThat(problema.getTitle()).isEqualTo("Conflicto de concurrencia");
         assertThat(problema.getDetail()).doesNotContain("Deadlock", "lock");
+    }
+
+    @Test
+    @DisplayName("AuthenticationException -> 401 sin filtrar si falló usuario o contraseña")
+    void manejarNoAutenticado() {
+        ProblemDetail problema = handler.manejarNoAutenticado(new BadCredentialsException("Bad credentials"));
+
+        assertThat(problema.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+        assertThat(problema.getTitle()).isEqualTo("No autenticado");
+        assertThat(problema.getDetail()).doesNotContain("Bad credentials");
+    }
+
+    @Test
+    @DisplayName("AccessDeniedException -> 403")
+    void manejarAccesoDenegado() {
+        ProblemDetail problema = handler.manejarAccesoDenegado(new AccessDeniedException("Access is denied"));
+
+        assertThat(problema.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
+        assertThat(problema.getTitle()).isEqualTo("Acceso denegado");
     }
 
     @Test
