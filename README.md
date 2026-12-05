@@ -8,7 +8,7 @@ Proyecto basado en el integrador del curso [Desarrollo de APIs con Spring Boot](
 ## Stack
 
 - Java 21
-- Spring Boot 4.2 (Spring Web MVC, Spring Data JPA, Bean Validation)
+- Spring Boot 4.2 (Spring Web MVC, Spring Data JPA, Spring Security 7 + JWT, Bean Validation)
 - MySQL 8 y migraciones con Flyway
 - MapStruct y Lombok
 - JUnit 5, Mockito, AssertJ, Testcontainers y JaCoCo
@@ -32,21 +32,31 @@ Proyecto basado en el integrador del curso [Desarrollo de APIs con Spring Boot](
 
 ## Configuración
 
-La conexión a la base se toma de variables de entorno. Si no están definidas se usan estos valores de desarrollo:
+La configuración sensible se toma de variables de entorno:
 
-| Variable | Valor por defecto |
-|---|---|
-| `DB_URL` | `jdbc:mysql://localhost:3306/bazar?createDatabaseIfNotExist=true` |
-| `DB_USER` | `root` |
-| `DB_PASSWORD` | `tu_password` |
+| Variable | Obligatoria | Valor por defecto | Descripción |
+|---|---|---|---|
+| `DB_URL` | No | `jdbc:mysql://localhost:3306/bazar?createDatabaseIfNotExist=true` | URL de MySQL |
+| `DB_USER` | No | `root` | Usuario de MySQL |
+| `DB_PASSWORD` | No | `tu_password` | Contraseña de MySQL |
+| `JWT_SECRET` | **Sí** | — | Secreto HS256 (mínimo 32 caracteres). Si falta o es más corto, la app no arranca |
+| `ADMIN_USERNAME` | Primer arranque | — | Usuario del `ADMIN` inicial (si aún no hay usuarios en BD) |
+| `ADMIN_PASSWORD` | Primer arranque | — | Contraseña del `ADMIN` inicial |
+| `CORS_ALLOWED_ORIGINS` | No | *(vacío)* | Lista separada por comas de orígenes CORS permitidos |
 
 Otras propiedades (`src/main/resources/application.properties`):
 
 | Propiedad | Descripción | Valor |
 |---|---|---|
 | `bazar.stock.minimo` | Umbral para considerar "stock bajo" | `5` |
+| `bazar.security.jwt.expiracion` | Duración del token JWT | `PT1H` (1 hora) |
 
-> No subas contraseñas reales al repositorio: usá siempre `DB_PASSWORD`.
+> No subas contraseñas ni secretos reales al repositorio.
+
+Cómo generar un `JWT_SECRET` seguro:
+
+- PowerShell: `[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))`
+- Linux / macOS: `openssl rand -base64 32`
 
 ## Cómo ejecutarlo
 
@@ -54,16 +64,47 @@ Windows (PowerShell):
 
 ```powershell
 $env:DB_PASSWORD = "mi_password"
+$env:JWT_SECRET = "secreto-aleatorio-de-al-menos-32-caracteres"
+# Solo la primera vez, si no hay usuarios en la base:
+$env:ADMIN_USERNAME = "admin"
+$env:ADMIN_PASSWORD = "MiPasswordAdmin123"
 .\mvnw.cmd spring-boot:run
 ```
 
 Linux / macOS:
 
 ```bash
-DB_PASSWORD=mi_password ./mvnw spring-boot:run
+DB_PASSWORD=mi_password \
+JWT_SECRET=secreto-aleatorio-de-al-menos-32-caracteres \
+ADMIN_USERNAME=admin \
+ADMIN_PASSWORD=MiPasswordAdmin123 \
+./mvnw spring-boot:run
 ```
 
 La API queda en `http://localhost:8080`.
+
+## Autenticación y roles
+
+La API es **stateless** con tokens **JWT** (`Authorization: Bearer <token>`). Todos los endpoints bajo `/api/v1` exigen autenticación excepto el login.
+
+### Endpoints de autenticación
+
+| Método | Ruta | Quién puede | Respuesta |
+|---|---|---|---|
+| `POST` | `/api/v1/auth/login` | Público | `200` con `accessToken`, `tokenType` y `expiresIn` / `401` |
+| `GET` | `/api/v1/auth/me` | Autenticado | `200` con datos del usuario actual / `401` |
+| `POST` | `/api/v1/auth/register` | Solo `ADMIN` | `201` / `403` si es `VENDEDOR` / `409` si ya existe |
+
+### Matriz de permisos (RBAC)
+
+| Recurso | `VENDEDOR` | `ADMIN` |
+|---|---|---|
+| Productos: `GET` (`/productos`, `/{id}`, `/stock-bajo`) | ✅ | ✅ |
+| Productos: `POST` / `PUT` / `DELETE` | ❌ (`403`) | ✅ |
+| Clientes: `GET` / `POST` / `PUT` | ✅ | ✅ |
+| Clientes: `DELETE` | ❌ (`403`) | ✅ |
+| Ventas: `GET` / `POST` / `PUT` (incl. `/{id}/productos`) | ✅ | ✅ |
+| Ventas: `DELETE` (anular) y `/reportes/**` (req. 6 y 7) | ❌ (`403`) | ✅ |
 
 ## Endpoints
 
@@ -140,19 +181,25 @@ El total **no se envía**: lo calcula el servidor. `fechaVenta` es opcional (por
 | Código | Cuándo |
 |---|---|
 | `400` | Datos inválidos o JSON mal formado |
+| `401` | Credenciales inválidas, token ausente, manipulado o expirado |
+| `403` | Token válido pero sin permiso para la operación (por ejemplo, `VENDEDOR` en ruta de `ADMIN`) |
 | `404` | El recurso (o un producto/cliente referenciado) no existe |
-| `409` | Stock insuficiente, DNI duplicado, recurso en uso o conflicto de concurrencia |
+| `409` | Stock insuficiente, DNI o username duplicado, recurso en uso o conflicto de concurrencia |
 | `500` | Error inesperado (sin detalles internos) |
 
 ## Colección de Bruno
 
-En [`coleccion_bruno/`](coleccion_bruno) hay una colección lista para abrir con [Bruno](https://www.usebruno.com/) con todos los endpoints. Orden sugerido: crear clientes y productos primero, y después las ventas.
+En [`coleccion_bruno/`](coleccion_bruno) hay una colección lista para abrir con [Bruno](https://www.usebruno.com/) con todos los endpoints (carpetas `AUTH`, `CLIENTE`, `PRODUCTO` y `VENTAS`).
+
+1. Ejecutá primero `AUTH/Login` con las credenciales del administrador inicial.
+2. Guardá el `accessToken` devuelto en la variable de entorno/colección `token` de Bruno (el resto de las peticiones heredan `Bearer {{token}}`).
+3. Creá clientes y productos primero, y después las ventas.
 
 ## Pruebas
 
 La suite está dividida en pruebas rápidas (`*Test`, Surefire) y pruebas contra base de datos real (`*IT`, Failsafe):
 
-- **Suite rápida (sin Docker):** ejecuta tests unitarios (dominio, mappers, validaciones de DTOs, services), `GlobalExceptionHandler` y tests de capa web (`@WebMvcTest`):
+- **Suite rápida (sin Docker):** ejecuta tests unitarios (dominio, mappers, validaciones de DTOs, services, JWT/seguridad), `GlobalExceptionHandler` y tests de capa web (`@WebMvcTest`, incluyendo matriz RBAC y cobertura de reglas):
 
   ```bash
   ./mvnw test
@@ -173,7 +220,8 @@ La suite está dividida en pruebas rápidas (`*Test`, Surefire) y pruebas contra
 - **Capas**: `controller` → `service` → `repository`. Los controllers no conocen las entidades JPA: reciben y devuelven DTOs (`record`) mapeados con MapStruct.
 - **Venta con `DetalleVenta`** en lugar de una relación muchos-a-muchos simple: permite cantidades y conservar el precio histórico.
 - **Dinero** en `BigDecimal` y **stock** en `Integer`.
-- **Migraciones**: el esquema está versionado con **Flyway** (`src/main/resources/db/migration/V1__esquema_inicial.sql`) y `spring.jpa.hibernate.ddl-auto=validate` comprueba al arrancar que las entidades coincidan con la base.
+- **Migraciones**: el esquema está versionado con **Flyway** (`V1__esquema_inicial.sql` y `V2__seguridad_usuarios.sql`) y `spring.jpa.hibernate.ddl-auto=validate` comprueba al arrancar que las entidades coincidan con la base.
+- **Seguridad**: **Spring Security 7** stateless con **JWT HS256** (OAuth2 Resource Server / Nimbus), contraseñas hasheadas con **BCrypt**, RBAC centralizado en `SecurityFilterChain` (denegar por defecto) y primer `ADMIN` creado vía variables de entorno sin secretos en el repositorio.
 - **Concurrencia**: `Producto` usa `@Version` (bloqueo optimista) y `VentaService` actualiza los productos en orden por ID antes de insertar detalles para evitar deadlocks en InnoDB; las colisiones responden `409 Conflict`.
 - **Transacciones**: lecturas en `readOnly`; escrituras atómicas.
 - **Errores**: un único `@RestControllerAdvice` que responde en formato `ProblemDetail`.
@@ -182,6 +230,6 @@ La suite está dividida en pruebas rápidas (`*Test`, Surefire) y pruebas contra
 
 - [x] Tests unitarios e integración (JUnit 5, Mockito, Testcontainers) y cobertura con JaCoCo
 - [x] Migraciones de base de datos con Flyway
-- [ ] Autenticación y roles con Spring Security + JWT
+- [x] Autenticación y roles con Spring Security + JWT
 - [ ] Docker, Docker Compose y GitHub Actions
 - [ ] Documentación OpenAPI / Swagger
