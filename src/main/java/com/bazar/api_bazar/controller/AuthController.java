@@ -1,0 +1,40 @@
+package com.bazar.api_bazar.controller;
+
+import com.bazar.api_bazar.dto.request.LoginRequest;
+import com.bazar.api_bazar.dto.request.RegisterRequest;
+import com.bazar.api_bazar.dto.response.AuthResponse;
+import com.bazar.api_bazar.dto.response.UsuarioResponse;
+import com.bazar.api_bazar.service.IAuthService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final IAuthService authService;
+
+    @PostMapping("/login")
+    public AuthResponse login(@Valid @RequestBody LoginRequest request) {
+        return authService.login(request);
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<UsuarioResponse> registrar(@Valid @RequestBody RegisterRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(authService.registrar(request));
+    }
+
+    @GetMapping("/me")
+    public UsuarioResponse me(Authentication authentication) {
+        return authService.obtenerActual(authentication.getName());
+    }
+}

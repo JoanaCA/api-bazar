@@ -1,0 +1,23 @@
+info:
+  name: Registrar usuario
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: http://localhost:8080/api/v1/auth/register
+  body:
+    type: json
+    data: |-
+      {
+        "username": "vendedor1",
+        "password": "MiPasswordVendedor123",
+        "rol": "VENDEDOR"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

@@ -2,6 +2,10 @@ opencollection: 1.0.0
 
 info:
   name: Bazar API
+request:
+  auth:
+    type: bearer
+    token: "{{token}}"
 bundled: false
 extensions:
   bruno:
