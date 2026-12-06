@@ -75,6 +75,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/v1/ventas/**").hasAnyRole("ADMIN", "VENDEDOR")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/ventas/**").hasRole("ADMIN")
 
+                        // Observabilidad (solo health/probes) y documentación OpenAPI/Swagger
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+
                         // Denegar por defecto cualquier ruta sin regla explícita.
                         .anyRequest().denyAll())
                 .build();
