@@ -1,5 +1,7 @@
 # API Bazar
 
+[![CI](https://github.com/JoanaCA/api-bazar/actions/workflows/ci.yml/badge.svg)](https://github.com/JoanaCA/api-bazar/actions/workflows/ci.yml)
+
 API REST para gestionar el catálogo, los clientes y las ventas de un bazar, con control de stock.
 Proyecto basado en el integrador del curso [Desarrollo de APIs con Spring Boot](https://todocodeacademy.com/course/desarrollo-de-apis-con-spring-boot/) de TodoCode Academy, y llevado a un nivel más cercano a un entorno profesional.
 
@@ -8,10 +10,12 @@ Proyecto basado en el integrador del curso [Desarrollo de APIs con Spring Boot](
 ## Stack
 
 - Java 21
-- Spring Boot 4.2 (Spring Web MVC, Spring Data JPA, Spring Security 7 + JWT, Bean Validation)
-- MySQL 8 y migraciones con Flyway
+- Spring Boot 4.2 (Spring Web MVC, Spring Data JPA, Spring Security 7 + JWT, Bean Validation, Actuator)
+- MySQL 8.4 y migraciones con Flyway
+- OpenAPI 3 / Swagger UI (`springdoc-openapi`)
 - MapStruct y Lombok
 - JUnit 5, Mockito, AssertJ, Testcontainers y JaCoCo
+- Docker, Docker Compose y GitHub Actions
 - Maven (wrapper incluido)
 
 ## Funcionalidades
@@ -26,9 +30,38 @@ Proyecto basado en el integrador del curso [Desarrollo de APIs con Spring Boot](
 
 ## Requisitos
 
-- JDK 21
-- MySQL 8 en ejecución (la base `bazar` se crea sola si el usuario tiene permisos; Flyway crea las tablas al arrancar)
-- Docker en ejecución (solo si vas a correr los tests de integración contra MySQL real con `verify`)
+- JDK 21 y MySQL 8 (para ejecución local sin contenedores)
+- **O bien** Docker y Docker Compose (para levantar API + MySQL con un solo comando, sin instalar JDK ni MySQL)
+- Docker en ejecución si vas a correr los tests de integración contra MySQL real con `verify`
+
+## Cómo ejecutarlo con Docker Compose (recomendado)
+
+1. Copiá el archivo de ejemplo y completá tus valores (nunca subas `.env` al repositorio):
+
+   ```bash
+   cp .env.example .env
+   ```
+
+2. Levantá MySQL 8.4 y la API:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+   Compose espera a que MySQL pase su *healthcheck*, ejecuta las migraciones de Flyway, crea el `ADMIN` inicial y expone:
+   - API: `http://localhost:8080`
+   - Swagger UI: `http://localhost:8080/swagger-ui.html`
+   - Healthcheck: `http://localhost:8080/actuator/health`
+   - MySQL (opcional desde el host): `localhost:3307` (usuario de app `bazar_app`, base `bazar`)
+
+3. Comandos útiles:
+
+   ```bash
+   docker compose ps            # Verifica estado "healthy" de mysql y api
+   docker compose logs -f api   # Sigue los logs de la API
+   docker compose down          # Detiene contenedores conservando los datos
+   docker compose down -v       # Detiene contenedores y borra el volumen de MySQL
+   ```
 
 ## Configuración
 
@@ -43,6 +76,10 @@ La configuración sensible se toma de variables de entorno:
 | `ADMIN_USERNAME` | Primer arranque | — | Usuario del `ADMIN` inicial (si aún no hay usuarios en BD) |
 | `ADMIN_PASSWORD` | Primer arranque | — | Contraseña del `ADMIN` inicial |
 | `CORS_ALLOWED_ORIGINS` | No | *(vacío)* | Lista separada por comas de orígenes CORS permitidos |
+| `SWAGGER_ENABLED` | No | `true` | Habilita o deshabilita Swagger UI y `/v3/api-docs` (`false` para ocultar en producción) |
+| `MYSQL_ROOT_PASSWORD` | Solo Docker Compose | — | Contraseña de `root` del contenedor MySQL |
+| `MYSQL_APP_PASSWORD` | Solo Docker Compose | — | Contraseña del usuario dedicado `bazar_app` en MySQL |
+| `MYSQL_HOST_PORT` | No (Docker Compose) | `3307` | Puerto expuesto de MySQL en el host (evita colisiones con `3306`) |
 
 Otras propiedades (`src/main/resources/application.properties`):
 
@@ -58,7 +95,7 @@ Cómo generar un `JWT_SECRET` seguro:
 - PowerShell: `[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))`
 - Linux / macOS: `openssl rand -base64 32`
 
-## Cómo ejecutarlo
+## Cómo ejecutarlo en local (sin Docker Compose)
 
 Windows (PowerShell):
 
@@ -82,6 +119,12 @@ ADMIN_PASSWORD=MiPasswordAdmin123 \
 ```
 
 La API queda en `http://localhost:8080`.
+
+## Documentación interactiva (Swagger / OpenAPI) y salud
+
+- **Swagger UI:** `http://localhost:8080/swagger-ui.html` (esquema JSON en `/v3/api-docs`). Podés deshabilitarlos en entornos productivos con `SWAGGER_ENABLED=false`.
+- **Cómo probar endpoints protegidos en Swagger:** ejecutá primero `POST /api/v1/auth/login`, copiá el `accessToken`, hacé clic en el botón **Authorize** arriba a la derecha e ingresá el token (sin el prefijo `Bearer`).
+- **Actuator Health:** `GET /actuator/health` (y sondas `/actuator/health/liveness` y `/actuator/health/readiness`) responde `{"status":"UP"}` sin detalles internos (`show-details=never`). El resto de endpoints de Actuator permanecen bloqueados.
 
 ## Autenticación y roles
 
@@ -231,5 +274,5 @@ La suite está dividida en pruebas rápidas (`*Test`, Surefire) y pruebas contra
 - [x] Tests unitarios e integración (JUnit 5, Mockito, Testcontainers) y cobertura con JaCoCo
 - [x] Migraciones de base de datos con Flyway
 - [x] Autenticación y roles con Spring Security + JWT
-- [ ] Docker, Docker Compose y GitHub Actions
-- [ ] Documentación OpenAPI / Swagger
+- [x] Docker, Docker Compose y GitHub Actions
+- [x] Documentación OpenAPI / Swagger
