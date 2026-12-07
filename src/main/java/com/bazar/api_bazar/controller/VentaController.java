@@ -6,8 +6,11 @@ import com.bazar.api_bazar.dto.response.MayorVentaResponse;
 import com.bazar.api_bazar.dto.response.VentaResponse;
 import com.bazar.api_bazar.dto.response.VentasDiaResponse;
 import com.bazar.api_bazar.service.IVentaService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -29,11 +32,13 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/ventas")
 @RequiredArgsConstructor
+@Tag(name = "Ventas", description = "Registro de ventas, detalle y reportes")
 public class VentaController {
 
     private final IVentaService ventaService;
 
     @PostMapping
+    @Operation(summary = "Registrar venta descontando stock")
     public ResponseEntity<VentaResponse> crear(@Valid @RequestBody VentaRequest request) {
         VentaResponse creada = ventaService.crear(request);
         URI ubicacion = ServletUriComponentsBuilder.fromCurrentRequest()
@@ -42,21 +47,25 @@ public class VentaController {
     }
 
     @GetMapping
-    public Page<VentaResponse> listar(Pageable pageable) {
+    @Operation(summary = "Listar ventas paginadas")
+    public Page<VentaResponse> listar(@ParameterObject Pageable pageable) {
         return ventaService.listar(pageable);
     }
 
     @GetMapping("/{id}")
+    @Operation(summary = "Obtener venta por ID")
     public VentaResponse obtener(@PathVariable Long id) {
         return ventaService.obtener(id);
     }
 
     @PutMapping("/{id}")
+    @Operation(summary = "Actualizar venta existente reajustando el stock")
     public VentaResponse actualizar(@PathVariable Long id, @Valid @RequestBody VentaRequest request) {
         return ventaService.actualizar(id, request);
     }
 
     @DeleteMapping("/{id}")
+    @Operation(summary = "Anular venta y restituir stock (solo ADMIN)")
     public ResponseEntity<Void> eliminar(@PathVariable Long id) {
         ventaService.eliminar(id);
         return ResponseEntity.noContent().build();
@@ -64,12 +73,14 @@ public class VentaController {
 
     /** Requerimiento 5: productos de una venta. */
     @GetMapping("/{id}/productos")
+    @Operation(summary = "Listar productos incluidos en una venta")
     public List<DetalleVentaResponse> listarProductos(@PathVariable Long id) {
         return ventaService.listarProductos(id);
     }
 
     /** Requerimiento 6: monto total y cantidad de ventas de un día (fecha ISO: yyyy-MM-dd). */
     @GetMapping("/reportes/dia/{fecha}")
+    @Operation(summary = "Consultar monto total y cantidad de ventas de un día (solo ADMIN)")
     public VentasDiaResponse totalesPorDia(
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {
         return ventaService.totalesPorDia(fecha);
@@ -77,6 +88,7 @@ public class VentaController {
 
     /** Requerimiento 7: venta de mayor monto. */
     @GetMapping("/reportes/mayor")
+    @Operation(summary = "Consultar la venta de mayor monto (solo ADMIN)")
     public MayorVentaResponse mayorVenta() {
         return ventaService.mayorVenta();
     }

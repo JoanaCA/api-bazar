@@ -1,0 +1,7 @@
+.git
+.idea
+target
+coleccion_bruno
+docs
+*.md
+.env
