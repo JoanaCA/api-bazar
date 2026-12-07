@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---------- Etapa 1: compilación ----------
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
@@ -15,7 +15,7 @@ RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp -DskipTests package \
  && java -Djarmode=tools -jar target/*.jar extract --destination target/extracted
 
 # ---------- Etapa 2: ejecución ----------
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM eclipse-temurin:25-jre-alpine AS runtime
 LABEL org.opencontainers.image.source="https://github.com/JoanaCA/api-bazar" \
       org.opencontainers.image.title="api-bazar"
 RUN addgroup -S app && adduser -S app -G app
