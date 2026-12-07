@@ -4,16 +4,12 @@ import com.bazar.api_bazar.dto.request.ClienteRequest;
 import com.bazar.api_bazar.dto.response.ClienteResponse;
 import com.bazar.api_bazar.service.IClienteService;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,9 +33,6 @@ public class ClienteController {
 
     @PostMapping
     @Operation(summary = "Registrar nuevo cliente")
-    @ApiResponse(responseCode = "409", description = "Ya existe un cliente con ese DNI",
-            content = @Content(mediaType = "application/problem+json",
-                    schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<ClienteResponse> crear(@Valid @RequestBody ClienteRequest request) {
         ClienteResponse creado = clienteService.crear(request);
         URI ubicacion = ServletUriComponentsBuilder.fromCurrentRequest()
@@ -55,33 +48,18 @@ public class ClienteController {
 
     @GetMapping("/{id}")
     @Operation(summary = "Obtener cliente por ID")
-    @ApiResponse(responseCode = "404", description = "Cliente no encontrado",
-            content = @Content(mediaType = "application/problem+json",
-                    schema = @Schema(implementation = ProblemDetail.class)))
     public ClienteResponse obtener(@PathVariable Long id) {
         return clienteService.obtener(id);
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Actualizar cliente existente")
-    @ApiResponse(responseCode = "404", description = "Cliente no encontrado",
-            content = @Content(mediaType = "application/problem+json",
-                    schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "409", description = "Ya existe otro cliente con ese DNI",
-            content = @Content(mediaType = "application/problem+json",
-                    schema = @Schema(implementation = ProblemDetail.class)))
     public ClienteResponse actualizar(@PathVariable Long id, @Valid @RequestBody ClienteRequest request) {
         return clienteService.actualizar(id, request);
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Eliminar cliente (solo ADMIN)")
-    @ApiResponse(responseCode = "404", description = "Cliente no encontrado",
-            content = @Content(mediaType = "application/problem+json",
-                    schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "409", description = "El cliente tiene ventas asociadas",
-            content = @Content(mediaType = "application/problem+json",
-                    schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<Void> eliminar(@PathVariable Long id) {
         clienteService.eliminar(id);
         return ResponseEntity.noContent().build();

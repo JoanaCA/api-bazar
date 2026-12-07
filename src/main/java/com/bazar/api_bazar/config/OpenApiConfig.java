@@ -66,17 +66,20 @@ public class OpenApiConfig {
     @Bean
     public OperationCustomizer respuestasDeSeguridadCustomizer() {
         return (operation, handlerMethod) -> {
-            SecurityRequirements annotation = handlerMethod.getMethodAnnotation(SecurityRequirements.class);
-            if (annotation != null && annotation.value().length == 0) {
-                operation.setSecurity(List.of());
-                return operation;
-            }
-
             ApiResponses responses = operation.getResponses();
             if (responses == null) {
                 responses = new ApiResponses();
                 operation.setResponses(responses);
             }
+
+            SecurityRequirements annotation = handlerMethod.getMethodAnnotation(SecurityRequirements.class);
+            if (annotation != null && annotation.value().length == 0) {
+                operation.setSecurity(List.of());
+                responses.putIfAbsent("401", crearRespuestaProblemDetail(
+                        "Credenciales inválidas o usuario inactivo"));
+                return operation;
+            }
+
             responses.putIfAbsent("401", crearRespuestaProblemDetail(
                     "No autenticado — token ausente, inválido o expirado"));
             responses.putIfAbsent("403", crearRespuestaProblemDetail(
